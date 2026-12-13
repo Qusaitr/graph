@@ -1,46 +1,39 @@
-You are migrating and auditing our repository's legacy VS Code prompt files (`.github/prompts/*.prompt.md`) to GitHub Copilot Agent Skills (`.github/skills/<name>/SKILL.md`) for the Copilot harness.
-
-### Strict Safety Rules (Do NOT break anything)
-- **Do NOT touch** any application/test code, `.vscode/mcp.json`, `.github/hooks/`, `.github/agents/`, `.github/workflows/`, or existing unrelated skills.
-- **Do NOT delete** any `.github/prompts/*.prompt.md` files yet. Keep originals intact until I explicitly confirm runtime validation has passed.
-- **Do NOT silently drop** any frontmatter fields, tool restrictions, agent references, or prompt instructions.
-
-### Target Prompt Files to Migrate / Audit
-1. `apply-allure-meta`
-2. `build-scenario`
-3. `heal-test`
-4. `plan-widget`
-5. `qa-review`
-(Also include any other `*.prompt.md` files found in `.github/prompts/` or in recent Git history if already moved.)
-
-### Step 1: Inspect Current State (Read-Only First)
-1. Check `git status` and check whether `.github/prompts/` currently exists or if these 5 files were already converted into `.github/skills/<name>/SKILL.md`.
-2. If they were already converted, compare each new `.github/skills/<name>/SKILL.md` against the original `.github/prompts/<name>.prompt.md` from `HEAD` (via `git show`) so we can verify zero content loss.
-3. If they have NOT been converted yet, read each `.github/prompts/<name>.prompt.md` in full before making any edits.
-
-### Step 2: Convert / Validate Each Skill
-For each of the 5 workflows, create (or verify/fix) `.github/skills/<skill-name>/SKILL.md`:
-1. **Folder & File Structure:** Place at `.github/skills/<skill-name>/SKILL.md` with a valid, unique kebab-case folder name matching the original prompt name (so the `/slash-command` name stays identical for the team).
-2. **YAML Frontmatter:**
-   - Preserve `name`, `description`, and `argument-hint` (if present).
-   - **Required:** Ensure `disable-model-invocation: true` is set so the skill remains an explicit `/<skill-name>` invocation only and never auto-loads into context tokens during unrelated tasks.
-   - **Legacy Fields Audit:** If the original `.prompt.md` had `agent`, `mode`, `tools`, or Local-harness tool-set references, do NOT silently discard them and do NOT guess incompatible tool IDs. List every unsupported or changed field clearly in your final report and propose the exact Copilot-harness equivalent for my approval.
-3. **Body Integrity:** Preserve the full prompt instructions, rules, steps, and formatting verbatim, updating only internal path references if the prompt itself referenced `.github/prompts/...`.
-
-### Step 3: Check Repo-Wide References
-Search the repository (especially `.github/copilot-instructions.md`, `.github/instructions/`, `.github/agents/`, `.github/skills/`, `.github/hooks/`, `.vscode/settings.json`, and `README`/docs) for any references to:
-- `.github/prompts`
-- `.prompt.md`
-- `chat.promptFilesLocations`
-- Any of the 5 prompt names
-
-Report every reference found. Do NOT edit unrelated files automatically—list the exact files and lines so I can approve updating them.
-
-### Step 4: Output a Validation Report & Smoke-Test Checklist
-Return a concise table with:
-- Skill name & file path (`.github/skills/<name>/SKILL.md`)
-- Status (`Migrated` / `Already Migrated & Verified` / `Needs Manual Fix`)
-- `disable-model-invocation: true` verified? (`Yes/No`)
-- Any unsupported frontmatter (`tools`/`agent`/`mode`) or semantic gaps found
-- Any repo-wide broken references found
-- A quick smoke-test command for each of the 5 skills to run in a **new Copilot harness chat session** before we delete `.github/prompts/` in a separate cleanup commit.
+החל מגרסאות VS Code 1.138+ (ועד לגרסאות סוף 2026), ארכיטקטורת GitHub Copilot עברה ל-Copilot Harness מבוסס Agent Host Protocol (AHP). במקביל, ה-Local Harness הישן הוגדר כ-deprecated ויוסר לחלוטין בפברואר 2027.
+להלן הסטנדרט העדכני, ה-Best Practices לכל רכיב, ואיך בודקים שהריפו שלכם עומד בכולם.
+1. מה חדש וחשוב בגרסה 1.138+
+ * Agent Host Protocol (AHP): ה-agents רצים בתהליך ייעודי נפרד, כך שאפשר להתחבר לאותו session ממספר חלונות VS Code ולשמור על רציפות.
+ * Agent Sessions ב-Dev Containers: ניתן להריץ sessions בתוך Dev Container מקומי (chat.agentHost.devContainer.enabled) כדי שה-agent ישתמש בדיוק בכלים ובתלויות של הפרויקט.
+ * Automations כברירת מחדל: מופעלות כברירת מחדל (chat.automations.enabled) ותומכות ב-export/import לשיתוף בין חברי צוות.
+ * Session Cleanup (Preview): סימון אוטומטי של sessions לא פעילים כ-Done לאחר מיזוג ה-PRs שלהם (chat.agentSessions.archiveNudge.enabled).
+2. מבנה התיקיות והרכיבים התקני (Building Blocks)
+העיקרון המנחה בסטנדרט החדש הוא הפרדת תפקידים ברורה כדי לחסוך טוקנים ולמנוע התנגשויות:
+| רכיב | מיקום תקני בריפו | מתי להשתמש | אופן טעינה |
+|---|---|---|---|
+| Project Instructions | .github/copilot-instructions.md או AGENTS.md | חוקי פרויקט גלובליים, פקודות הרצה וארכיטקטורה | נטען אוטומטית בכל בקשה |
+| Scoped Instructions | .github/instructions/*.instructions.md | כללים ייעודיים לתיקייה/שפה (למשל בדיקות Playwright) | נטען לפי glob / תבנית קבצים |
+| Agent Skills | .github/skills/<name>/SKILL.md | תהליכים רב-שלביים חוזרים (כולל סקריפטים ודוגמאות) | לפי צורך או ידנית ב-/command |
+| Custom Agents | .github/agents/*.agent.md | תפקיד קבוע עם סט כלים ופורמט פלט מוגדר (כמו Reviewer) | נבחר כ-agent פעיל או כ-subagent |
+| Agent Hooks | .github/hooks/*.json | פעולות דטרמיניסטיות באירועי מחזור חיים (כמו Pre-Tool Use) | רץ אוטומטית באירוע המוגדר |
+| MCP Servers | .vscode/mcp.json | חיבור לכלים ושירותים חיצוניים | חושף כלים ל-agent לפי צורך |
+3. Best Practices קריטיים לכל רכיב
+ * Instructions (רזות וממוקדות): כתבו רק כללים שה-agent באמת מפספס באופן חוזר — אל תשכפלו חוקים ש-linters/formatters כבר אוכפים. פצלו כללים ייעודיים (כמו קונבנציות לטסטים) לקבצים תחת .github/instructions/ במקום לנפח את copilot-instructions.md. הימנעו מקובץ AGENTS.md מתחרה אם כבר יש לכם קובץ הוראות ראשי.
+ * Skills (שליטה מלאה בטוקנים): לכל skill שנועד להרצה ידנית בלבד (במקום *.prompt.md), ודאו שקיים disable-model-invocation: true ב-frontmatter. אל תסירו את ההגדרה הזו ב-skill צוותי משותף לפני בדיקת ה-description כדי שלא ייטען אוטומטית במשימות לא קשורות.
+ * Custom Agents (מינימום הרשאות וכלים): אל תשכפלו את קונבנציות הקוד של הריפו בתוך כל agent — תשאירו אותן ב-instructions. תנו לכל agent רק את הכלים שהוא צריך (למשל, agent ל-Review מקבל רק כלי קריאה וחיפוש, בלי עריכה או טרמינל).
+ * Hooks (אבטחה ופורמט Copilot Harness): ב-Copilot harness, הוקים מקבלים JSON ב-stdin ומחזירים אובייקט JSON יחיד ב-stdout (לוגים רגילים רק ל-stderr). אסור לשרשר ארגומנטים לא מאומתים לפקודת shell או לשמור secrets בקונפיגורציה ובלוגים.
+ * MCP Servers: לעולם אל תשמרו credentials בטקסט גלוי בתוך .vscode/mcp.json — השתמשו ב-${input:...} או במשתני סביבה.
+4. מה כבר Deprecated וחובה לנקות לפני פברואר 2027
+ * *.prompt.md (.github/prompts/): נתמך רק ב-Local harness; חובה להמיר ל-Skills.
+ * User-defined Tool Sets: לא נתמכים ב-Copilot harness; במקום זאת מגדירים את הכלים הנתמכים ישירות בתוך ה-Custom Agent או דרך Plugin.
+ * Custom-Agent Handoffs: נתמכים רק ב-Local harness; להעברת משימות ב-Copilot harness משתמשים ב-Subagents.
+ * Local-Format Hooks: הוקים בפורמט הישן לא רצים ב-Copilot harness ודורשים המרה דרך Migrate with Agent.
+ * הגדרות מיקום ישנות ב-settings.json: ההגדרות chat.promptFilesLocations, chat.agentSkillsLocations, ו-chat.modeFilesLocations הן deprecated — יש להעביר את הקבצים לתיקיות הטבעיות תחת .github/.
+ * Chat Participants: הוחלפו ב-Plugins המשלבים Skills ו-MCP tools.
+5. איך לבדוק שהכל בריפו עומד בסטנדרטים (צ'קליסט בדיקה)
+ * פתיחת Agent Customizations על ה-Copilot Harness: הריצו Chat: Open Customizations (Ctrl+Shift+P) וודאו שה-Session Target מכוון ל-Copilot (לא Local).
+ * איפוס טאב Migrations: ודאו שלא נשארו פריטים ב-Migrations (לא prompts, לא custom locations, ולא Local-format hooks).
+ * בדיקת שגיאות ו-Badges: עברו על הטאבים Instructions, Skills, Agents ו-Hooks וודאו שאין שגיאות פרסור ואין תגית Won't run על אף Hook.
+ * בדיקת Runtime ב-Session חדש (לא להסתפק בזיהוי קבצים!): העובדה שקובץ מופיע בעורך לא מוכיחה שהמודל אכן מציית לו או שהכלי/hook רץ בפועל. פתחו צ'אט חדש, הריצו משימה מייצגת בלי לחזור על ההוראות בפרומפט, ובדקו:
+   * את סעיף References בתשובת Copilot כדי לוודא שה-instructions/skill נטענו.
+   * את Agent Debug Logs כדי לאמת בדיוק מה נשלח למודל ואילו כלים הופעלו.
+   * את הפלט וה-exit code של ה-Hooks בהרצה ישירה עם event fixture.
+רוצה שאכין לך פרומפט Audit מלא להעתקה ל-Copilot שיסרוק אוטומטית את כל .github/ ו-.vscode/ בריפו trade_e2e ויוציא לך דו"ח פערים מול כל הסטנדרטים האלה?
