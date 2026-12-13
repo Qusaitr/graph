@@ -1,39 +1,67 @@
-החל מגרסאות VS Code 1.138+ (ועד לגרסאות סוף 2026), ארכיטקטורת GitHub Copilot עברה ל-Copilot Harness מבוסס Agent Host Protocol (AHP). במקביל, ה-Local Harness הישן הוגדר כ-deprecated ויוסר לחלוטין בפברואר 2027.
-להלן הסטנדרט העדכני, ה-Best Practices לכל רכיב, ואיך בודקים שהריפו שלכם עומד בכולם.
-1. מה חדש וחשוב בגרסה 1.138+
- * Agent Host Protocol (AHP): ה-agents רצים בתהליך ייעודי נפרד, כך שאפשר להתחבר לאותו session ממספר חלונות VS Code ולשמור על רציפות.
- * Agent Sessions ב-Dev Containers: ניתן להריץ sessions בתוך Dev Container מקומי (chat.agentHost.devContainer.enabled) כדי שה-agent ישתמש בדיוק בכלים ובתלויות של הפרויקט.
- * Automations כברירת מחדל: מופעלות כברירת מחדל (chat.automations.enabled) ותומכות ב-export/import לשיתוף בין חברי צוות.
- * Session Cleanup (Preview): סימון אוטומטי של sessions לא פעילים כ-Done לאחר מיזוג ה-PRs שלהם (chat.agentSessions.archiveNudge.enabled).
-2. מבנה התיקיות והרכיבים התקני (Building Blocks)
-העיקרון המנחה בסטנדרט החדש הוא הפרדת תפקידים ברורה כדי לחסוך טוקנים ולמנוע התנגשויות:
-| רכיב | מיקום תקני בריפו | מתי להשתמש | אופן טעינה |
-|---|---|---|---|
-| Project Instructions | .github/copilot-instructions.md או AGENTS.md | חוקי פרויקט גלובליים, פקודות הרצה וארכיטקטורה | נטען אוטומטית בכל בקשה |
-| Scoped Instructions | .github/instructions/*.instructions.md | כללים ייעודיים לתיקייה/שפה (למשל בדיקות Playwright) | נטען לפי glob / תבנית קבצים |
-| Agent Skills | .github/skills/<name>/SKILL.md | תהליכים רב-שלביים חוזרים (כולל סקריפטים ודוגמאות) | לפי צורך או ידנית ב-/command |
-| Custom Agents | .github/agents/*.agent.md | תפקיד קבוע עם סט כלים ופורמט פלט מוגדר (כמו Reviewer) | נבחר כ-agent פעיל או כ-subagent |
-| Agent Hooks | .github/hooks/*.json | פעולות דטרמיניסטיות באירועי מחזור חיים (כמו Pre-Tool Use) | רץ אוטומטית באירוע המוגדר |
-| MCP Servers | .vscode/mcp.json | חיבור לכלים ושירותים חיצוניים | חושף כלים ל-agent לפי צורך |
-3. Best Practices קריטיים לכל רכיב
- * Instructions (רזות וממוקדות): כתבו רק כללים שה-agent באמת מפספס באופן חוזר — אל תשכפלו חוקים ש-linters/formatters כבר אוכפים. פצלו כללים ייעודיים (כמו קונבנציות לטסטים) לקבצים תחת .github/instructions/ במקום לנפח את copilot-instructions.md. הימנעו מקובץ AGENTS.md מתחרה אם כבר יש לכם קובץ הוראות ראשי.
- * Skills (שליטה מלאה בטוקנים): לכל skill שנועד להרצה ידנית בלבד (במקום *.prompt.md), ודאו שקיים disable-model-invocation: true ב-frontmatter. אל תסירו את ההגדרה הזו ב-skill צוותי משותף לפני בדיקת ה-description כדי שלא ייטען אוטומטית במשימות לא קשורות.
- * Custom Agents (מינימום הרשאות וכלים): אל תשכפלו את קונבנציות הקוד של הריפו בתוך כל agent — תשאירו אותן ב-instructions. תנו לכל agent רק את הכלים שהוא צריך (למשל, agent ל-Review מקבל רק כלי קריאה וחיפוש, בלי עריכה או טרמינל).
- * Hooks (אבטחה ופורמט Copilot Harness): ב-Copilot harness, הוקים מקבלים JSON ב-stdin ומחזירים אובייקט JSON יחיד ב-stdout (לוגים רגילים רק ל-stderr). אסור לשרשר ארגומנטים לא מאומתים לפקודת shell או לשמור secrets בקונפיגורציה ובלוגים.
- * MCP Servers: לעולם אל תשמרו credentials בטקסט גלוי בתוך .vscode/mcp.json — השתמשו ב-${input:...} או במשתני סביבה.
-4. מה כבר Deprecated וחובה לנקות לפני פברואר 2027
- * *.prompt.md (.github/prompts/): נתמך רק ב-Local harness; חובה להמיר ל-Skills.
- * User-defined Tool Sets: לא נתמכים ב-Copilot harness; במקום זאת מגדירים את הכלים הנתמכים ישירות בתוך ה-Custom Agent או דרך Plugin.
- * Custom-Agent Handoffs: נתמכים רק ב-Local harness; להעברת משימות ב-Copilot harness משתמשים ב-Subagents.
- * Local-Format Hooks: הוקים בפורמט הישן לא רצים ב-Copilot harness ודורשים המרה דרך Migrate with Agent.
- * הגדרות מיקום ישנות ב-settings.json: ההגדרות chat.promptFilesLocations, chat.agentSkillsLocations, ו-chat.modeFilesLocations הן deprecated — יש להעביר את הקבצים לתיקיות הטבעיות תחת .github/.
- * Chat Participants: הוחלפו ב-Plugins המשלבים Skills ו-MCP tools.
-5. איך לבדוק שהכל בריפו עומד בסטנדרטים (צ'קליסט בדיקה)
- * פתיחת Agent Customizations על ה-Copilot Harness: הריצו Chat: Open Customizations (Ctrl+Shift+P) וודאו שה-Session Target מכוון ל-Copilot (לא Local).
- * איפוס טאב Migrations: ודאו שלא נשארו פריטים ב-Migrations (לא prompts, לא custom locations, ולא Local-format hooks).
- * בדיקת שגיאות ו-Badges: עברו על הטאבים Instructions, Skills, Agents ו-Hooks וודאו שאין שגיאות פרסור ואין תגית Won't run על אף Hook.
- * בדיקת Runtime ב-Session חדש (לא להסתפק בזיהוי קבצים!): העובדה שקובץ מופיע בעורך לא מוכיחה שהמודל אכן מציית לו או שהכלי/hook רץ בפועל. פתחו צ'אט חדש, הריצו משימה מייצגת בלי לחזור על ההוראות בפרומפט, ובדקו:
-   * את סעיף References בתשובת Copilot כדי לוודא שה-instructions/skill נטענו.
-   * את Agent Debug Logs כדי לאמת בדיוק מה נשלח למודל ואילו כלים הופעלו.
-   * את הפלט וה-exit code של ה-Hooks בהרצה ישירה עם event fixture.
-רוצה שאכין לך פרומפט Audit מלא להעתקה ל-Copilot שיסרוק אוטומטית את כל .github/ ו-.vscode/ בריפו trade_e2e ויוציא לך דו"ח פערים מול כל הסטנדרטים האלה?
+# ROLE
+Act as a Principal GitHub Copilot & VS Code Agent Architecture Engineer.
+Your task is to audit this repository (`trade_e2e`) and produce a **complete, modern Architecture & Standardization Plan** strictly aligned with **VS Code 1.138+ and the Copilot Harness (Agent Host Protocol)**.
+
+# HARD RULES (NON-NEGOTIABLE)
+1. **Official Active Documentation Only:** Before designing or recommending anything, fetch and verify against ONLY these active official sources (and any linked current Reference pages):
+   - https://code.visualstudio.com/docs/agent-customization/overview
+   - https://code.visualstudio.com/docs/agent-customization/custom-instructions
+   - https://code.visualstudio.com/docs/agent-customization/agent-skills
+   - https://code.visualstudio.com/docs/agent-customization/custom-agents
+   - https://code.visualstudio.com/docs/agent-customization/hooks
+   - https://code.visualstudio.com/docs/agent-customization/migrate-customizations
+   - https://code.visualstudio.com/updates/v1_138
+   - https://docs.github.com/en/copilot/concepts/agents/about-agent-skills
+2. **Zero Deprecated Features:** Do NOT propose, retain, or reference any deprecated or Local-harness-only mechanisms in the target design. If any deprecated pattern exists in the repo today, mark it strictly for removal or replacement with its current Copilot Harness equivalent.
+3. **Zero Guessing:** Cite the exact official doc URL + section for every schema field, file path, and setting. If a detail cannot be verified in the fetched docs, mark it `[UNVERIFIED]`.
+4. **Plan-Only Mode:** Do NOT create, edit, rename, or delete any files yet. Read-only inspection only (`git status`, `git diff`, file reads, searches).
+
+# SCOPE TO AUDIT
+Inspect every file under:
+- `.github/copilot-instructions.md`
+- `.github/instructions/`
+- `.github/skills/`
+- `.github/agents/`
+- `.github/harness/`
+- `.github/hooks/` (if present)
+- `.vscode/mcp.json` and `.vscode/settings.json`
+- `docs/ai/GUIDE.HTML`
+
+# REQUIRED ARCHITECTURE STANDARDS TO ENFORCE
+1. **Instructions (`.github/copilot-instructions.md` + `.github/instructions/*.instructions.md`):**
+   - Keep global instructions lean, actionable, and free of rules already enforced by linters/formatters.
+   - Move domain/test-specific conventions into scoped `.github/instructions/*.instructions.md` files with precise `applyTo` globs.
+   - Eliminate duplicate or conflicting instruction files.
+2. **Agent Skills (`.github/skills/<name>/SKILL.md`):**
+   - Validate open Agent Skills structure, naming, frontmatter (`name`, `description`, `argument-hint`, `disable-model-invocation`, `user-invocable`), and bundled resources/scripts.
+   - Enforce strict context-token discipline: explicit slash-command workflows MUST set `disable-model-invocation: true`; auto-loaded skills MUST have tight, non-overlapping `description` triggers.
+   - Verify all recently migrated skills match their intended workflow logic with zero lost requirements.
+3. **Custom Agents (`.github/agents/*.agent.md`):**
+   - Define narrow, outcome-driven roles (scope, inputs, output contract, stop condition).
+   - Assign least-privilege tools using only **Copilot Harness-supported tool IDs**.
+   - Keep repo-wide conventions out of agent bodies (delegate to Instructions) and use subagent delegation where cross-role work is needed.
+4. **Hooks (`.github/hooks/`):**
+   - Validate Copilot Harness JSON `stdin`/`stdout` contract (`stderr` for logs only), workspace trust compliance, strict input validation, zero shell injection, and zero secrets.
+5. **MCP & Workspace Config (`.vscode/mcp.json`, `.vscode/settings.json`):**
+   - Verify Copilot Harness MCP compatibility, clean separation of workspace vs. user settings, and secret safety (`${input:...}` / env vars only).
+   - Identify relevant VS Code 1.138+ capabilities (Dev Container agent sessions, shareable Automations, session cleanup) only where they add concrete value to this repo.
+6. **Documentation Sync (`docs/ai/GUIDE.HTML`):**
+   - Flag every outdated path, command, or workflow reference so team documentation matches the target architecture 1:1.
+
+# OUTPUT DELIVERABLE
+Deliver a concise, structured Master Plan containing:
+1. **Verified Documentation Sources** (exact URLs fetched).
+2. **Gap Analysis Table:** `File Path | Component | Status (Compliant / Fix / Remove) | Exact Issue | Official Doc Citation`.
+3. **Target Folder Tree & Ownership Matrix:**
+   - Clean `.github/` and `.vscode/` layout.
+   - **Skills Token-Control Matrix** (`disable-model-invocation` & `user-invocable` per skill).
+   - **Agents Least-Privilege Tool Matrix**.
+4. **Phased Implementation Plan (Safe & Incremental):**
+   - Ordered phases from Git backup → Cleanup → Instructions → Skills → Agents → Hooks/MCP/Settings → Docs Sync.
+   - For each item: exact file, exact change, risk level, and rollback step.
+5. **Runtime Verification Checklist (Fresh Copilot Harness Session):**
+   - Concrete tests verifying actual runtime behavior (not just UI discovery): `Chat: Open Customizations` (`Migrations` = 0, no `Won't run` hooks), chat `References` verification, and **Agent Debug Logs** checks.
+6. **Decisions Needed From Me:** Any architectural trade-offs requiring approval before execution.
+
+# HARD STOP
+Present the full plan and STOP. Do not modify any file until I explicitly approve which phase(s) to execute.
